@@ -58,6 +58,14 @@
   .menu-inner{ max-width:680px; margin:0 auto; padding:34px 18px 40px; }
   .menu-inner h1{ font-size:2.35rem; line-height:1.08; margin:0 0 8px; font-weight:800; letter-spacing:-.01em; }
   .menu-inner .sub{ color:var(--muted); font-size:1.06rem; margin:0 0 26px; line-height:1.45; }
+  .visits{
+    display:inline-flex; align-items:center; gap:6px;
+    margin:-12px 0 26px; padding:6px 14px; border-radius:999px;
+    background:var(--teal-soft); color:var(--teal-dark);
+    border:1px solid var(--line);
+    font-size:.95rem; font-weight:700; line-height:1.3;
+  }
+  .visits[hidden]{ display:none; }
   .cards{ display:grid; grid-template-columns:1fr; gap:16px; }
   @media (min-width:560px){ .cards{ grid-template-columns:1fr 1fr; } }
   .card{
@@ -210,6 +218,7 @@
   <div class="menu-inner">
     <h1>Sam's Games</h1>
     <p class="sub">Thirteen games, one page. Pick one to play — you can pop back here any time and your game will be right where you left it.</p>
+    <p class="visits" id="visitCounter" hidden></p>
     <div class="cards">
       <button class="card card-lights" id="cardLights" type="button" aria-label="Play Lights Out">
         <div class="visual visual-lights" aria-hidden="true">
@@ -19531,6 +19540,53 @@ function route(){
 window.addEventListener("hashchange", route);
 window.addEventListener("popstate", route);
 route();
+</script>
+<script>
+/* Visitor counter (main page only): total visits, counted once per
+   browser session. Anonymous: no personal data, no cookies. If the
+   counter service is unreachable the pill simply stays hidden. */
+(function(){
+  var el = document.getElementById("visitCounter");
+  var menuEl = document.getElementById("menu");
+  if (!el || !menuEl || !window.fetch) return;
+  var BASE = "https://abacus.jasoncameron.dev/";
+  var KEY = "samizback-sams-games/total-visits";
+  var FLAG = "sams-games-visit-counted";
+  var done = false, busy = false;
+
+  function counted(){
+    try { return sessionStorage.getItem(FLAG) === "1"; } catch(e){ return false; }
+  }
+  function markCounted(){
+    try { sessionStorage.setItem(FLAG, "1"); } catch(e){}
+  }
+  function show(value){
+    if (typeof value !== "number" || !isFinite(value) || value < 0) return;
+    el.textContent = "\uD83D\uDC40 " + Math.floor(value).toLocaleString("en-GB") +
+      (Math.floor(value) === 1 ? " visit" : " visits");
+    el.hidden = false;
+  }
+  function attempt(){
+    if (done || busy) return;
+    if (menuEl.classList.contains("hidden")) return; /* main page only */
+    busy = true;
+    var already = counted();
+    if (!already) markCounted(); /* guard first: refreshes can't double-count */
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 5000) : null;
+    fetch(BASE + (already ? "get/" : "hit/") + KEY,
+          ctrl ? { signal: ctrl.signal } : undefined)
+      .then(function(r){ if (!r.ok) throw new Error("counter " + r.status); return r.json(); })
+      .then(function(d){ done = true; show(d && d.value); })
+      .catch(function(){ /* stay hidden, page unaffected */ })
+      .then(function(){ busy = false; if (timer) clearTimeout(timer); });
+  }
+  attempt();
+  window.addEventListener("hashchange", function(){ setTimeout(attempt, 0); });
+  window.addEventListener("popstate", function(){ setTimeout(attempt, 0); });
+  var back = document.getElementById("backBtn");
+  if (back) back.addEventListener("click", function(){ setTimeout(attempt, 0); });
+})();
 </script>
 </body>
 </html>
